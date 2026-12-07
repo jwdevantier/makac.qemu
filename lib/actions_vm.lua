@@ -396,6 +396,16 @@ local function start(action, h, qemu_bin, words, canonical, ssh, disk, with, kee
 		return { changed = false, out = out }
 	end
 
+	-- Not running: anything the registry still holds for this VM -- its QMP
+	-- connection, its ssh target -- belonged to a process that is gone. Drop
+	-- both before launching; attach_qmp takes one connection per handle, so
+	-- a stale one would fail the new start as "already attached".
+	handlelib.close(h)
+	local stale = handlelib.detach_target(h)
+	if stale ~= nil then
+		pcall(stale.close, stale)
+	end
+
 	-- A launch execs qemu in a detached child, so a missing binary would not
 	-- raise in the parent: it would show up as the child exiting 127 (with an
 	-- empty stderr log) after the overlay work. Check first, with a message
@@ -517,6 +527,14 @@ end
 stop = function(action, h, with, keep_overlay)
 	local st = handlelib.probe(h)
 	if not st.alive then
+		-- Already gone: the connection went with the process, but nothing asked
+		-- this VM to stop, so nothing closed it. Close it (idempotent) so the
+		-- registry does not carry a dead connection into the next start.
+		handlelib.close(h)
+		local t = handlelib.detach_target(h)
+		if t ~= nil then
+			pcall(t.close, t)
+		end
 		cleanup_runtime_files(h, keep_overlay)
 		return { changed = false, out = status_out(h, st) }
 	end

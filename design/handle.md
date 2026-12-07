@@ -55,7 +55,8 @@ diff, or stash in a variable.
 
 A started VM has exactly one QMP connection, opened by `qemu:vm` **as part
 of starting it** and held until the handle is closed — i.e.
-until `state = "stopped"` succeeds or the workflow run ends. All qmp actions
+until `state = "stopped"` succeeds, the process is found dead by a
+`stopped`/`started` step, or the workflow run ends. All qmp actions
 against the VM share it (see `qmp.md`); commands and polls serialize on it
 in step order. A run that *attaches* to an already-running VM by name opens
 a connection on demand — its first QMP-needing step — and from then on that
@@ -63,6 +64,13 @@ connection is the VM's connection for the rest of the run.
 
 Events reach the buffer only while connected: anything QEMU emitted between
 runs, before a run's connection existed, is not received.
+
+The connection is a connection to a *process*. When a `stopped` or
+`started` step probes the VM and finds no live process, it closes whatever
+connection (and ssh target) the registry still holds for that handle: a
+process that died on its own never had its `stopped`, so nothing else would
+have closed it, and the next start of the same VM would otherwise be refused
+as a second connection.
 
 ## Obtaining one, re-deriving one
 

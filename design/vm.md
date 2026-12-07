@@ -117,7 +117,9 @@ error naming the conflicting word.
    * *different invocation* — spec failure. Changing a running VM's command
      line is spelled `state = "restarted"`.
 3. Otherwise launch QEMU, detached, stdout/stderr redirected to the log
-   files. The QEMU process is not a child makac waits on. `qemu_bin` is
+   files — after dropping any QMP connection or ssh target the registry
+   still holds for this VM: it belonged to a process that is gone, and the
+   new one must be able to attach its own. The QEMU process is not a child makac waits on. `qemu_bin` is
    resolved on `$PATH` (or taken as a path) before the overlay is created,
    so a missing binary is a spec failure naming it — a detached child that
    could not be exec'd would otherwise only surface as exit 127 with an
@@ -174,7 +176,9 @@ Concretely:
 
 Probe first.
 
-* Not running → remove stale runtime files, `changed = false`.
+* Not running → remove stale runtime files, close the connection and target
+  the dead process left behind (nothing asked a VM that died to stop, so
+  nothing else closed them), `changed = false`.
 * Running:
   * `guest_shutdown = true` (default): cooperative first — QMP
     `system_powerdown`, then poll the pidfile pid's liveness until the
